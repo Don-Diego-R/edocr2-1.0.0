@@ -1,7 +1,9 @@
-import random, time, os, math, cv2
+import random, time, os, math, cv2, shutil, glob, zipfile
 import numpy as np
 from collections import Counter
 import typing
+
+_TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 
 ############ Synthetic Generation ###############################################
 def get_and_process_fonts(dir_target):
@@ -27,7 +29,6 @@ def get_and_process_fonts(dir_target):
     
     #Download files from keras_ocr:
     from edocr2.keras_ocr.tools import download_and_verify
-    import glob, zipfile, shutil
     fonts_zip_path = download_and_verify(
         url="https://github.com/faustomorales/keras-ocr/releases/download/v0.8.4/fonts.zip",
         sha256="d4d90c27a9bc4bf8fff1d2c0a00cfb174c7d5d10f60ed29d5f149ef04d45b700",
@@ -136,7 +137,7 @@ def get_balanced_text_generator(alphabet, string_length=(5, 10), lowercase=False
 
 def get_backgrounds(height, width, samples):
     backgrounds = []
-    backg_path = os.path.join(os.getcwd(), 'edocr2/tools/backgrounds')
+    backg_path = os.path.join(_TOOLS_DIR, 'backgrounds')
     backg_files = os.listdir(backg_path)
     for _ in range(samples):
         backg_file = random.choice(backg_files)
@@ -174,8 +175,6 @@ def filter_wrong_samples(generator, white_pixel_threshold=0.05):
         # Yield the sample only if the white pixel ratio is within the acceptable threshold
         if white_pixel_ratio >= white_pixel_threshold:
             yield cv2.bitwise_not(image), text
-        '''else:
-            print(f"Skipping sample due to low white pixel ratio ({white_pixel_ratio:.2%})")'''
 
 def generate_drawing_imgs(image_gen_params, backgrounds):
     def check_overlap(text_img, background_img):

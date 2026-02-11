@@ -1,7 +1,19 @@
-import cv2, math, os
+import cv2, math, os, shutil, platform
 import numpy as np
 import pytesseract
-pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+
+_TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Auto-detect tesseract path: use system PATH on Linux/macOS, default install on Windows
+if platform.system() == 'Windows':
+    _tesseract_path = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+    if os.path.isfile(_tesseract_path):
+        pytesseract.pytesseract.tesseract_cmd = _tesseract_path
+elif shutil.which('tesseract') is None:
+    raise EnvironmentError(
+        "Tesseract not found. Install it via: "
+        "sudo apt-get install tesseract-ocr (Linux) or brew install tesseract (macOS)"
+    )
 
 def read_alphabet(keras_path):
     txt_path = os.path.splitext(keras_path)[0] + '.txt'
@@ -138,13 +150,11 @@ def sort_gdt_boxes(boxes, y_thres = 3):
 def recognize_gdt(img, block, recognizer):
     roi = img[block[0].y + 2:block[0].y + block[0].h - 4, block[0].x + 2:block[0].x + block[0].w - 4]
     pred = recognizer.recognize(image = roi)
-    #cv2.imwrite(f"{0}.png", roi)
 
     for i in range(1, len(block)):
         new_line = block[i].y - block[i - 1].y > 5
         roi = img[block[i].y:block[i].y + block[i].h, block[i].x:block[i].x + block[i].w]
         p = recognizer.recognize(image = roi)
-        #cv2.imwrite(f"{i}.png", roi)
         if new_line:
             pred += '\n' + p
         else:
@@ -204,7 +214,6 @@ class Pipeline:
                     img_2 = img_[y:y + h, x:x + w]
                     y_pad, x_pad = int(img_2.shape[0]*0.3),  40
                     pad_img = cv2.copyMakeBorder(img_2, y_pad, y_pad, x_pad, x_pad, cv2.BORDER_CONSTANT, value=[255,255,255])
-                    #cv2.imshow('pads', pad_img)
                     for file in os.listdir(folder_path):
                         symb = cv2.imread(os.path.join(folder_path, file))
                         if rotate:
@@ -237,18 +246,14 @@ class Pipeline:
                                     (xy2[0] + math.cos(angle)*local[2][0] - math.sin(angle)*local[2][1] , xy2[1] + math.cos(angle)*local[2][1] + math.sin(angle)*local[2][0]),   # bottom-right
                                     (xy2[0] + math.cos(angle)*local[3][0] - math.sin(angle)*local[3][1] , xy2[1] + math.cos(angle)*local[3][1] + math.sin(angle)*local[3][0])             # bottom-left
                                 ]
-                                #cv2.imshow('symb', scaled_symb)
-                                #cv2.circle(mask_img, (int(xy2[0]), int(xy2[1])), radius=1, color=(255, 0, 0), thickness=-1)
-                                thres = max_val 
-                        #cv2.waitKey(0)
-                        #cv2.destroyAllWindows()   
+                                thres = max_val
             return box_points
 
         from shapely.geometry import Polygon
         from shapely.ops import unary_union
         mask_img = img.copy()
         old_dim, new_dimensions, boxes = [], [], []
-        folder_path = os.path.join('edocr2/tools/symbol_match', folder_code)
+        folder_path = os.path.join(_TOOLS_DIR, 'symbol_match', folder_code)
         for dim in dimensions:
             #filter out dim wit diameter symbol:
             if char in dim[0]:
@@ -268,17 +273,12 @@ class Pipeline:
                     img_, cnts, angle = postprocess_detection(img, dim[1], w_multiplier, h_multiplier, 5)
                     scaled_rect = (rect[0], (img_.shape[0], img_.shape[1]), angle-90)
                     rotate = False
-                '''cv2.imshow('matches', img_)
-                cv2.waitKey(0)
-                cv2.destroyAllWindows()'''
-                
+
                 polygon_ = cv2.boxPoints(scaled_rect)
                 xy2 = (rect[0][0] - scaled_rect[1][1]/2*math.cos(math.radians(angle)) + scaled_rect[1][0]/2*math.sin(math.radians(angle)),
                        rect[0][1] - scaled_rect[1][1]/2*math.sin(math.radians(angle)) - scaled_rect[1][0]/2*math.cos(math.radians(angle)))
                 box= list(polygon_)
-                '''pts=np.array([(box[0]),(box[1]),(box[2]),(box[3])]).astype(np.int64)
-                mask_img = cv2.polylines(mask_img, [pts], isClosed=True, color=(0, 0, 255), thickness=2)'''
-                
+
                 box = template_matching(img_, cnts, folder_path, self.matching_t, angle, xy2, rotate)
                 
                 if box:
@@ -291,9 +291,6 @@ class Pipeline:
                     #new_dim, _, _ = self.recognize_dimensions(np.int32([final_box]), np.array(img))
                     boxes.append(final_box)
                     old_dim.append(dim)
-                    '''cv2.imshow('matches', mask_img)
-                    cv2.waitKey(0)
-                    cv2.destroyAllWindows() '''
         for o in old_dim:
             dimensions.remove(o)
         
@@ -308,10 +305,6 @@ class Pipeline:
                 dimensions.append((char + nd[0][1:], nd[1]))
             else:
                 dimensions.append((char + nd[0], nd[1]))
-        '''if new_dimensions:
-            cv2.imshow('matches', mask_img)
-            cv2.waitKey(0)
-            cv2.destroyAllWindows()'''
         return dimensions
             
     def detect(self, img, detection_kwargs = None):
@@ -508,9 +501,6 @@ class Pipeline:
                         img_ = adjust_padding(img_)
                         if img_.shape[0] *img_.shape[1] > 1200:
                             img_ = adjust_stroke(img_)
-                        '''cv2.imshow('pred', img_)
-                        cv2.waitKey(0)
-                        cv2.destroyAllWindows()'''
                         pred_ = self.recognizer.recognize(image=img_) + ' '
                         if pred_==' ':
                             pred=self.recognizer.recognize(image=img_croped)+' '
@@ -556,18 +546,10 @@ class Pipeline:
                         for xy in b:
                             xy = xy + offset
                             box_groups.append(xy)
-        '''mask_img = img.copy()
-        for box in box_groups:
-            pts=np.array([(box[0]),(box[1]),(box[2]),(box[3])]).astype(np.dtype('int32'))
-            mask_img = cv2.polylines(mask_img, [pts], isClosed=True, color=(0, 127, 255), thickness=2)'''
         box_groups = group_polygons_by_proximity(box_groups, eps = self.cluster_t)
         box_groups = group_polygons_by_proximity(box_groups, eps = self.cluster_t-5) #To double check if still overlapping
         print('Detection finished. Starting Recognition...')
         new_group = [box for box in box_groups]
-        '''for box in box_groups:
-            pts=np.array([(box[0]),(box[1]),(box[2]),(box[3])]).astype(np.dtype('int32'))
-            mask_img = cv2.polylines(mask_img, [pts], isClosed=True, color=(255, 127, 0), thickness=2)
-        cv2.imwrite('detect.png', mask_img)'''
         dimensions, other_info, dimensions_pyt = self.recognize_dimensions(np.int32(new_group), np.array(img))
         print('Recognition finished. Performing template matching...')
         dimensions = self.symbol_search(img, dimensions)
@@ -701,8 +683,8 @@ def check_tolerances(img):
                     up_tole_box = img_arr[:tole_h_cut, tole_v_cut:]
                     bot_tole_box = img_arr[tole_h_cut:, tole_v_cut:]
                     return [cv2.cvtColor(measu_box, cv2.COLOR_GRAY2BGR), cv2.cvtColor(up_tole_box, cv2.COLOR_GRAY2BGR), cv2.cvtColor(bot_tole_box, cv2.COLOR_GRAY2BGR)]
-                except:
-                    return [img]  
+                except (cv2.error, ValueError):
+                    return [img]
         else:
             up_text=img_arr[:tole_h_cut, :]
             bot_text=img_arr[tole_h_cut:, :]
@@ -833,13 +815,27 @@ def postprocess_detection(img, box, w_multiplier = 1.0, h_multiplier = 1.0, angl
         img_croped,thresh=clean_h_lines(img_croped)
     gray = cv2.cvtColor(img_croped, cv2.COLOR_BGR2GRAY)
     _, thresh = cv2.threshold(gray, 200, 255, cv2.THRESH_BINARY_INV)
-    cnts = cv2.findContours(thresh,cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0] #Get contourns
-    '''cv2.imshow('boxes', img_croped)
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()'''
+    cnts = cv2.findContours(thresh,cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
     return img_croped, cnts, angle
 
 def ocr_dimensions(img, detector, recognizer, alphabet_dim, frame, dim_boxes = [], cluster_thres = 20, language = 'eng', max_img_size = 2048, backg_save = False):
+    """Detect and recognize dimension text in a drawing image.
+
+    Args:
+        img: The drawing image (BGR numpy array), cropped to the frame area.
+        detector: A trained text Detector instance.
+        recognizer: A trained dimension Recognizer instance.
+        alphabet_dim: The alphabet string for the dimension recognizer.
+        frame: A Rect representing the drawing frame boundary.
+        dim_boxes: Pre-detected dimension box Rects from segmentation.
+        cluster_thres: Pixel distance threshold for grouping text detections.
+        language: Tesseract language code for fallback OCR.
+        max_img_size: Max image patch size for the detector.
+        backg_save: If True, save the cleaned background image.
+
+    Returns:
+        A tuple of (dimensions, other_info, processed_img, dim_pyt).
+    """
     #OCR dim_boxes first
     dimensions_ = []
     for d in dim_boxes:
@@ -873,7 +869,7 @@ def ocr_dimensions(img, detector, recognizer, alphabet_dim, frame, dim_boxes = [
     # Save the image
     if backg_save:
         
-        backg_path = os.path.join(os.getcwd(), 'edocr2/tools/backgrounds')
+        backg_path = os.path.join(_TOOLS_DIR, 'backgrounds')
         os.makedirs(backg_path, exist_ok=True)
         i = 0
         for root_dir, cur_dir, files in os.walk(backg_path):

@@ -343,7 +343,19 @@ def cluster_criteria(clusters, singles,  GDT_thres):
     return gdt, tab, dim
 
 def segment_img(img, frame_thres = 0.85, autoframe = True, GDT_thres = 0.02, binary_thres = 127, steps_output_path=None):
-    
+    """Segment an engineering drawing into layers: frame, GD&T boxes, tables, and dimension boxes.
+
+    Args:
+        img: Input image as a BGR numpy array.
+        frame_thres: Minimum frame size as a fraction of image dimensions.
+        autoframe: If True, detect the drawing frame automatically.
+        GDT_thres: Max fraction of image area for a rectangle cluster to be classified as GD&T.
+        binary_thres: Pixel threshold (0-255) for binary conversion.
+        steps_output_path: Optional path to save intermediate binary image.
+
+    Returns:
+        A tuple of (img_boxes, frame, gdt_boxes, tables, dim_boxes).
+    """
     #Find rectangles
     img_boxes, rect_list, _  = find_rectangles(img, binary_thres= binary_thres, bin_output_path=steps_output_path)
     #print_hierarchy(hierarchy)

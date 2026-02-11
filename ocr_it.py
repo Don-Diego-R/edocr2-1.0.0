@@ -1,4 +1,4 @@
-import cv2, string, os, time
+import cv2, os, time
 import numpy as np
 from edocr2 import tools
 from pdf2image import convert_from_path
@@ -9,6 +9,29 @@ def ocr_drawing(file_path, recognizer_gdt, dimension_tuple, #Must have
                 cluster_thres= 15, max_char = 15, max_img_size=2048, #Dimensions
                 output_path='.', save_mask=False, save_raw_output=False, backg_save=False #Output
                 ):
+    """Run the full OCR pipeline on a single engineering drawing.
+
+    Args:
+        file_path: Path to an image or PDF file of the drawing.
+        recognizer_gdt: A trained GD&T Recognizer instance.
+        dimension_tuple: A tuple of (Detector, Recognizer, alphabet_str) for dimensions.
+        autoframe: If True, automatically detect the drawing frame boundary.
+        language: Tesseract language code for table OCR (default 'eng').
+        binary_thres: Pixel threshold (0-255) for binary conversion during rectangle detection.
+        frame_thres: Minimum frame size as a fraction of image dimensions.
+        GDT_thres: Max fraction of image area for a cluster to be classified as GD&T.
+        cluster_thres: Min pixel distance between text detections to merge into one box.
+        max_char: Max characters to consider a prediction a dimension (unused currently).
+        max_img_size: Max image patch size sent to the detector.
+        output_path: Directory for saving mask and raw output files.
+        save_mask: If True, save an annotated mask image.
+        save_raw_output: If True, save OCR results as CSV files.
+        backg_save: If True, save the cleaned background for synthetic training.
+
+    Returns:
+        A tuple of (results_dict, times_list, updated_tables, original_img, processed_img)
+        where results_dict has keys 'tab', 'gdts', 'dim', 'other'.
+    """
     #Read file
     if file_path.endswith('.pdf') or file_path.endswith(".PDF"):
         img = convert_from_path(file_path)
@@ -61,7 +84,14 @@ def ocr_drawing(file_path, recognizer_gdt, dimension_tuple, #Must have
 
     return {'tab': table_results, 'gdts': gdt_results, 'dim': dimensions, 'other': other_info}, times, updated_tables, img, process_img
 
-def ocr_one_drawing(file_path = '/home/javvi51/edocr2/tests/test_samples/4132864.jpg'):
+def ocr_one_drawing(file_path = None):
+    """Convenience function: loads models, warms them up, and OCRs a single drawing.
+
+    Args:
+        file_path: Path to an image or PDF file. Required.
+    """
+    if file_path is None:
+        raise ValueError("file_path is required: pass a path to an image or PDF")
 
     #Session Loading
     start_time = time.time()
@@ -78,7 +108,6 @@ def ocr_one_drawing(file_path = '/home/javvi51/edocr2/tests/test_samples/4132864
     recognizer_dim.model.load_weights(dim_model)
 
     detector = Detector()
-    #detector.model.load_weights('edocr2/models/detector_8_31.keras')
 
     #Warming up models:
     dummy_image = np.zeros((1, 1, 3), dtype=np.float32)
@@ -128,8 +157,18 @@ def ocr_one_drawing(file_path = '/home/javvi51/edocr2/tests/test_samples/4132864
     .format(end_time - start_time, times[0], times[1], times[2], times[3], times[4], os.path.basename(file_path), sum(times), final_time - start_time)
 )
 
-def ocr_folder(folder_path = '/home/javvi51/edocr2/tests/test_samples/Washers'):
-       
+def ocr_folder(folder_path = None):
+    """Convenience function: loads models and OCRs all drawings in a folder.
+
+    Args:
+        folder_path: Path to a directory containing image/PDF files. Required.
+
+    Returns:
+        A dict mapping filename to OCR results.
+    """
+    if folder_path is None:
+        raise ValueError("folder_path is required: pass a path to a folder of drawings")
+
     #Session Loading
     start_time = time.time()
     from edocr2.keras_ocr.recognition import Recognizer
@@ -145,7 +184,6 @@ def ocr_folder(folder_path = '/home/javvi51/edocr2/tests/test_samples/Washers'):
     recognizer_dim.model.load_weights(dim_model)
 
     detector = Detector()
-    #detector.model.load_weights('path/to/custom/detector')
 
     #Warming up models:
     dummy_image = np.zeros((1, 1, 3), dtype=np.float32)
@@ -177,7 +215,7 @@ def ocr_folder(folder_path = '/home/javvi51/edocr2/tests/test_samples/Washers'):
             'max_img_size': 1024, #Max size after applying scale for the img patch, bigger, better prediction, but more computationally expensive
             #Output
             'backg_save': False, #Option to save the background once all text and boxes have been removed, for synth training purposes
-            'output_path': 'shit/', #Output path
+            'output_path': 'output/', #Output path
             'save_mask': True, #Option to save the mask output
             'save_raw_output': True, #Option to save raw ouput, i.e, OCR text and box position,
             }
